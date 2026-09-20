@@ -1,0 +1,7 @@
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+pillow>=10.3.0
+qrcode>=7.4.2
+scikit-image>=0.23.0
+numpy>=1.26.4
+python-multipart>=0.0.9

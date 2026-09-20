@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>VeriDoc — Verification de documents officiels</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --primary:#1E3A8A;--primary2:#2563EB;--success:#059669;--danger:#DC2626;--warning:#D97706;
+  --bg:#F8FAFC;--card:#fff;--border:#E2E8F0;--text:#0F172A;--muted:#64748B;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(135deg,var(--primary),var(--primary2));color:#fff;padding:26px 20px;text-align:center}
+header h1{font-size:24px;font-weight:800}
+header p{opacity:.9;font-size:13px;margin-top:6px}
+.container{max-width:820px;margin:0 auto;padding:22px 20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.tabs{display:flex;gap:8px;margin-bottom:18px}
+.tab{flex:1;padding:11px;text-align:center;border-radius:10px;background:#F1F5F9;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;border:none}
+.tab.active{background:var(--primary);color:#fff}
+label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin:12px 0 5px}
+input[type=text],select{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:9px;font-size:14px;outline:none}
+input[type=text]:focus,select:focus{border-color:var(--primary2)}
+input[type=file]{width:100%;padding:8px;border:1.5px dashed var(--border);border-radius:9px}
+.btn{background:var(--primary2);color:#fff;border:none;border-radius:10px;padding:12px 20px;font-weight:700;font-size:14px;cursor:pointer;width:100%;margin-top:16px}
+.btn:hover{opacity:.9}
+.btn:disabled{opacity:.5}
+.doc-preview{margin-top:18px;text-align:center}
+.doc-preview img{max-width:100%;border-radius:10px;border:1px solid var(--border)}
+.doc-info{background:#EFF6FF;border-radius:10px;padding:14px;margin-top:14px;font-size:13px}
+.doc-info code{background:#DBEAFE;padding:2px 6px;border-radius:5px;font-size:12px}
+.result{margin-top:20px;display:none}
+.score-banner{border-radius:14px;padding:22px;text-align:center;color:#fff;margin-bottom:16px}
+.statut-authentique{background:linear-gradient(135deg,#065F46,#059669)}
+.statut-suspect_modifie{background:linear-gradient(135deg,#7F1D1D,#DC2626)}
+.statut-suspect_falsifie{background:linear-gradient(135deg,#9A3412,#EA580C)}
+.statut-non_verifiable{background:linear-gradient(135deg,#854D0E,#D97706)}
+.score-num{font-size:44px;font-weight:800}
+.score-label{font-size:15px;font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:.03em}
+.signal-item{background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px;font-size:13px}
+.signal-type{font-weight:700;color:var(--primary2);display:block;margin-bottom:3px;font-size:11px;text-transform:uppercase}
+.heatmap-section{margin-top:16px}
+.heatmap-section h4{font-size:13px;color:var(--muted);margin-bottom:8px}
+.heatmap-section img{width:100%;border-radius:10px;border:1px solid var(--border)}
+.metrics-row{display:flex;gap:10px;margin-top:14px}
+.metric{flex:1;background:#F8FAFC;border-radius:10px;padding:10px;text-align:center}
+.metric .v{font-size:18px;font-weight:800;color:var(--primary)}
+.metric .l{font-size:10px;color:var(--muted);text-transform:uppercase}
+.registre-item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #F1F5F9;font-size:13px}
+.loading{text-align:center;padding:20px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>VeriDoc</h1>
+  <p>Verification d'authenticite des documents officiels par IA forensique</p>
+</header>
+
+<div class="container">
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('verifier')">Verifier un document</button>
+      <button class="tab" onclick="switchTab('emettre')">Emettre (Administration)</button>
+      <button class="tab" onclick="switchTab('registre')">Registre</button>
+    </div>
+
+    <div id="tab-verifier">
+      <label>Numero du document (optionnel, ameliore la precision)</label>
+      <input type="text" id="v-numero" placeholder="ex: DIP-4568-IF"/>
+      <label>Image du document (photo, scan, ou capture d'ecran)</label>
+      <input type="file" id="v-file" accept="image/*"/>
+      <button class="btn" onclick="verifier()" id="btn-verifier">Analyser ce document</button>
+      <div class="result" id="result-box"></div>
+    </div>
+
+    <div id="tab-emettre" style="display:none">
+      <label>Nom complet du titulaire</label>
+      <input type="text" id="e-titulaire" placeholder="ex: Kodjo Yaovi AMEGAN"/>
+      <label>Institution</label>
+      <input type="text" id="e-institution" placeholder="ex: Universite de Lome"/>
+      <label>Filiere / diplome</label>
+      <input type="text" id="e-filiere" placeholder="ex: Licence Systemes et Reseaux"/>
+      <label>Annee academique</label>
+      <input type="text" id="e-annee" placeholder="ex: 2024-2025"/>
+      <button class="btn" onclick="emettre()" id="btn-emettre">Emettre le document officiel</button>
+      <div class="doc-preview" id="doc-preview"></div>
+    </div>
+
+    <div id="tab-registre" style="display:none">
+      <div id="registre-list"><div class="loading">Chargement...</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="text-align:center;font-size:12px;color:var(--muted)">
+    VeriDoc combine un registre officiel d'empreintes cryptographiques et une analyse
+    forensique d'image (ELA, similarite structurelle) pour lutter contre la fraude documentaire
+    dans les services publics — projet realise en contexte de hackathon.
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8600';
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  event.target.classList.add('active');
+  ['verifier','emettre','registre'].forEach(t => {
+    document.getElementById('tab-'+t).style.display = t===tab ? 'block' : 'none';
+  });
+  if (tab === 'registre') loadRegistre();
+}
+
+async function emettre() {
+  const titulaire = document.getElementById('e-titulaire').value.trim();
+  const institution = document.getElementById('e-institution').value.trim();
+  const filiere = document.getElementById('e-filiere').value.trim();
+  const annee = document.getElementById('e-annee').value.trim();
+  if (!titulaire || !institution || !filiere || !annee) { alert('Remplissez tous les champs'); return; }
+
+  const btn = document.getElementById('btn-emettre');
+  btn.disabled = true; btn.textContent = 'Generation...';
+
+  try {
+    const fd = new FormData();
+    fd.append('titulaire', titulaire); fd.append('institution', institution);
+    fd.append('filiere', filiere); fd.append('annee', annee);
+    const res = await fetch(`${API}/api/emettre`, {method:'POST', body:fd});
+    const data = await res.json();
+
+    document.getElementById('doc-preview').innerHTML = `
+      <img src="${API}${data.url_telechargement}" alt="Document genere"/>
+      <div class="doc-info">
+        <strong>Document enregistre dans le registre officiel</strong><br>
+        Numero : <code>${data.numero_document}</code><br>
+        Hash SHA-256 : <code>${data.hash_fichier.substring(0,24)}...</code><br>
+        <a href="${API}${data.url_telechargement}" download style="color:#2563EB">Telecharger l'image</a>
+      </div>`;
+  } catch(e) {
+    alert("Erreur — le serveur est-il demarre sur le port 8600 ?");
+  } finally {
+    btn.disabled = false; btn.textContent = 'Emettre le document officiel';
+  }
+}
+
+async function verifier() {
+  const numero = document.getElementById('v-numero').value.trim();
+  const fileInput = document.getElementById('v-file');
+  if (!fileInput.files[0]) { alert('Selectionnez une image de document'); return; }
+
+  const btn = document.getElementById('btn-verifier');
+  btn.disabled = true; btn.textContent = 'Analyse en cours...';
+
+  try {
+    const fd = new FormData();
+    fd.append('fichier', fileInput.files[0]);
+    if (numero) fd.append('numero_document', numero);
+    const res = await fetch(`${API}/api/verifier`, {method:'POST', body:fd});
+    const data = await res.json();
+    renderResult(data);
+  } catch(e) {
+    alert("Erreur — le serveur est-il demarre sur le port 8600 ?");
+  } finally {
+    btn.disabled = false; btn.textContent = 'Analyser ce document';
+  }
+}
+
+function renderResult(data) {
+  const box = document.getElementById('result-box');
+  box.style.display = 'block';
+
+  const statutLabels = {
+    authentique: 'Document authentique',
+    suspect_modifie: 'Document modifie / falsifie',
+    suspect_falsifie: 'Falsification probable',
+    non_verifiable: 'Non verifiable dans le registre',
+  };
+
+  let signalsHtml = data.signaux.map(s => `
+    <div class="signal-item">
+      <span class="signal-type">${s.type.replace(/_/g,' ')}</span>
+      ${s.detail}
+    </div>`).join('');
+
+  let forensicHtml = '';
+  if (data.analyse_forensique) {
+    const f = data.analyse_forensique;
+    forensicHtml = `
+      <div class="metrics-row">
+        <div class="metric"><div class="v">${f.score_suspicion}</div><div class="l">Suspicion forensique</div></div>
+        <div class="metric"><div class="v">${f.similarite_sceau}</div><div class="l">Similarite sceau</div></div>
+        <div class="metric"><div class="v">${f.similarite_entete}</div><div class="l">Similarite en-tete</div></div>
+      </div>
+      <div class="heatmap-section">
+        <h4>Carte de chaleur ELA (zones potentiellement modifiees en clair)</h4>
+        <img src="data:image/png;base64,${f.carte_chaleur_base64}" alt="Carte ELA"/>
+      </div>`;
+  }
+
+  box.innerHTML = `
+    <div class="score-banner statut-${data.statut}">
+      <div class="score-num">${data.score_authenticite}/100</div>
+      <div class="score-label">${statutLabels[data.statut] || data.statut}</div>
+    </div>
+    ${signalsHtml}
+    ${forensicHtml}
+  `;
+}
+
+async function loadRegistre() {
+  const el = document.getElementById('registre-list');
+  el.innerHTML = '<div class="loading">Chargement...</div>';
+  try {
+    const list = await fetch(`${API}/api/registre`).then(r=>r.json());
+    el.innerHTML = list.length ? list.map(d => `
+      <div class="registre-item">
+        <div><strong>${d.numero_document}</strong><br><span style="color:#94A3B8">${d.titulaire} — ${d.institution}</span></div>
+        <span style="color:#94A3B8">${(d.date_emission||'').substring(0,10)}</span>
+      </div>`).join('') : '<div class="loading">Aucun document emis</div>';
+  } catch(e) { el.innerHTML = '<div class="loading">Serveur inaccessible</div>'; }
+}
+</script>
+</body>
+</html>
