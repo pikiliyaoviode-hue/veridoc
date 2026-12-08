@@ -8,3 +8,5 @@ backend/generated/*
 !backend/generated/.gitkeep
 
 *.pem
+backend/corpus/
+backend/essai.*
