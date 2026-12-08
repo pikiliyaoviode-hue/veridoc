@@ -13,6 +13,7 @@ import os
 
 import database
 from engine import document_generator, risk_engine
+from plagiat.api import router as routes_plagiat
 
 MAX_OCTETS = 10 * 1024 * 1024
 
@@ -35,6 +36,14 @@ def exiger_admin(x_admin_key: str = Header("")):
         raise HTTPException(401, "Cle administrateur incorrecte")
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+
+
+app.include_router(routes_plagiat, dependencies=[Depends(exiger_admin)])
+
+
+@app.get("/plagiat")
+def page_plagiat():
+    return FileResponse(str(FRONTEND_DIR / "plagiat.html"))
 
 
 @app.post("/api/emettre", dependencies=[Depends(exiger_admin)])

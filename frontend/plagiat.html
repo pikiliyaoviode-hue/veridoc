@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VeriDoc — Detection de plagiat</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#F8FAFC;color:#0F172A}
+header{background:linear-gradient(135deg,#1E3A8A,#2563EB);color:#fff;padding:24px;text-align:center}
+header a{color:#fff;font-size:13px}
+main{max-width:820px;margin:0 auto;padding:20px}
+section{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:20px;margin-bottom:16px}
+h2{font-size:15px;margin-bottom:10px}
+input{width:100%;padding:10px;border:1.5px solid #E2E8F0;border-radius:9px}
+button{background:#2563EB;color:#fff;border:0;border-radius:9px;padding:11px;width:100%;margin-top:10px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+ul{margin:10px 0 0 18px;font-size:13px}
+#message{color:#DC2626;font-size:13px;margin-bottom:12px}
+#score{font-size:38px;font-weight:800;color:#1E3A8A}
+#texte{margin-top:14px;line-height:1.7;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+mark{background:#FDE68A}
+small{color:#64748B}
+</style>
+</head>
+<body>
+<header><h1>Detection de plagiat</h1><a href="/">&larr; Verification de documents</a></header>
+<main>
+  <p id="message"></p>
+  <section><h2>Cle administrateur</h2><input type="password" id="cle"></section>
+  <section>
+    <h2>1. Corpus de reference</h2>
+    <input type="file" id="f-corpus" accept=".pdf,.docx,.txt" multiple>
+    <button id="b-corpus">Ajouter au corpus</button>
+    <ul id="liste"></ul>
+  </section>
+  <section>
+    <h2>2. Document a analyser</h2>
+    <input type="file" id="f-doc" accept=".pdf,.docx,.txt">
+    <button id="b-doc">Analyser</button>
+  </section>
+  <section id="resultat" hidden>
+    <div id="score"></div>
+    <small id="resume"></small>
+    <ul id="sources"></ul>
+    <div id="texte"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+// textContent uniquement : le contenu des documents n'est jamais interprete comme du HTML
+function element(balise, texte) {
+  const e = document.createElement(balise);
+  e.textContent = texte;
+  return e;
+}
+
+async function appel(url, fichier) {
+  const options = {headers: {'X-Admin-Key': $('cle').value}};
+  if (fichier) {
+    options.method = 'POST';
+    options.body = new FormData();
+    options.body.append('fichier', fichier);
+  }
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Erreur ' + res.status);
+  return data;
+}
+
+async function listerCorpus() {
+  const noms = await appel('/api/plagiat/corpus');
+  $('liste').replaceChildren(...noms.map(n => element('li', n)));
+}
+
+async function executer(bouton, action) {
+  $('message').textContent = '';
+  bouton.disabled = true;
+  try { await action(); }
+  catch (e) { $('message').textContent = e.message; window.scrollTo(0, 0); }
+  finally { bouton.disabled = false; }
+}
+
+$('cle').onchange = () => executer($('b-corpus'), listerCorpus);
+
+$('b-corpus').onclick = () => executer($('b-corpus'), async () => {
+  const erreurs = [];
+  for (const f of $('f-corpus').files) {
+    try { await appel('/api/plagiat/corpus', f); }
+    catch (e) { erreurs.push(f.name + ' : ' + e.message); }
+  }
+  await listerCorpus();
+  if (erreurs.length) throw new Error(erreurs.join(' | '));
+});
+
+$('b-doc').onclick = () => executer($('b-doc'), async () => {
+  $('resultat').hidden = true;
+  const f = $('f-doc').files[0];
+  if (!f) throw new Error('Choisissez un document');
+  const r = await appel('/api/plagiat/analyser', f);
+  $('score').textContent = r.pourcentage_total + ' %';
+  $('resume').textContent = 'du texte retrouve dans ' + r.nb_sources + ' source(s). '
+    + 'Une similarite n\'est pas une preuve : verifiez les citations.'
+    + (r.ignores.length ? ' Fichiers illisibles ignores : ' + r.ignores.join(', ') : '');
+  $('sources').replaceChildren(...r.sources.map(s => element('li', s.source + ' : ' + s.pourcentage + ' %')));
+  $('texte').replaceChildren(...r.segments.map(s => element(s.copie ? 'mark' : 'span', s.texte)));
+  $('resultat').hidden = false;
+});
+</script>
+</body>
+</html>
