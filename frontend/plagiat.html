@@ -44,6 +44,8 @@ small{color:#64748B}
     <small id="resume"></small>
     <ul id="sources"></ul>
     <div id="texte"></div>
+    <h2 style="margin-top:18px">Phrases tres proches (a verifier)</h2>
+    <ul id="reformulations"></ul>
   </section>
 </main>
 <script>
@@ -105,6 +107,12 @@ $('b-doc').onclick = () => executer($('b-doc'), async () => {
     + (r.ignores.length ? ' Fichiers illisibles ignores : ' + r.ignores.join(', ') : '');
   $('sources').replaceChildren(...r.sources.map(s => element('li', s.source + ' : ' + s.pourcentage + ' %')));
   $('texte').replaceChildren(...r.segments.map(s => element(s.copie ? 'mark' : 'span', s.texte)));
+  const ref = r.reformulations;
+  const lignes = ref === null ? ['Analyse indisponible : voir le terminal du serveur']
+    : ref.length === 0 ? ['Aucune phrase proche detectee']
+    : ref.map(x => '« ' + x.phrase + ' » ressemble a « ' + x.phrase_source + ' » (' + x.source
+        + ', similarite ' + x.similarite + ')');
+  $('reformulations').replaceChildren(...lignes.map(t => element('li', t)));
   $('resultat').hidden = false;
 });
 </script>

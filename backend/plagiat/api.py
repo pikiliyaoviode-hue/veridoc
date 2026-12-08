@@ -2,6 +2,7 @@
 plagiat/api.py
 Routes web du module plagiat. Reservees a l'enseignant (cle administrateur).
 """
+import logging
 import re
 import tempfile
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from plagiat.extraction import FORMATS, extraire_texte
+from plagiat.reformulation import detecter
 from plagiat.similarite import comparer
 
 CORPUS = Path(__file__).parent.parent / "corpus"
@@ -69,4 +71,11 @@ def analyser(fichier: UploadFile = File(...)):
             ignores.append(f.name)
     if not sources:
         raise HTTPException(400, "Le corpus est vide : ajoutez d'abord des documents de reference")
-    return {**comparer(texte, sources), "nb_sources": len(sources), "ignores": ignores}
+    # Si le modele est indisponible, la copie mot a mot reste affichee
+    try:
+        reformulations = detecter(texte, sources)
+    except Exception:
+        logging.exception("Detection de reformulation impossible")
+        reformulations = None
+    return {**comparer(texte, sources), "reformulations": reformulations,
+            "nb_sources": len(sources), "ignores": ignores}
