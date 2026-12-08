@@ -12,6 +12,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import qrcode
 
+from engine import signature
+
 GENERATED_DIR = Path(__file__).parent.parent / "generated"
 GENERATED_DIR.mkdir(exist_ok=True)
 
@@ -27,7 +29,7 @@ def _load_font(size, bold=False):
             else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return ImageFont.truetype(path, size)
     except Exception:
-        return ImageFont.load_default()
+        return ImageFont.load_default(size)
 
 
 def _draw_seal(draw: ImageDraw.ImageDraw, box):
@@ -76,13 +78,18 @@ def generate_diploma(titulaire: str, institution: str, filiere: str,
 
     _draw_seal(draw, SEAL_ZONE)
 
-    qr = qrcode.QRCode(box_size=4, border=1)
-    qr.add_data(f"VERIDOC:{numero_document}")
+    contenu = signature.signer({
+        "numero": numero_document, "titulaire": titulaire, "institution": institution,
+        "filiere": filiere, "annee": annee,
+    })
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)
+    qr.add_data(contenu)
     qr.make()
+    # Taille entiere par module (pas de redimensionnement qui deformerait le QR)
+    qr.box_size = max(2, 190 // (qr.modules_count + 4))
     qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    qr_img = qr_img.resize((100, 100))
-    img.paste(qr_img, (380, 450))
-    draw.text((430, 555), "Scanner pour verifier", fill=(90, 90, 90), font=_load_font(10), anchor="mm")
+    img.paste(qr_img, (450 - qr_img.width // 2, 612 - qr_img.height))
+    draw.text((450, 619), "Scanner pour verifier", fill=(90, 90, 90), font=_load_font(10), anchor="mm")
 
     filename = f"{numero_document}.png"
     filepath = GENERATED_DIR / filename

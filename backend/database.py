@@ -86,7 +86,7 @@ def get_stats() -> dict:
         total_emis = conn.execute("SELECT COUNT(*) c FROM documents_emis").fetchone()["c"]
         total_verif = conn.execute("SELECT COUNT(*) c FROM verifications").fetchone()["c"]
         suspects = conn.execute(
-            "SELECT COUNT(*) c FROM verifications WHERE statut != 'authentique'").fetchone()["c"]
+            "SELECT COUNT(*) c FROM verifications WHERE statut IN ('suspect_falsifie', 'signature_invalide')").fetchone()["c"]
         return {"total_emis": total_emis, "total_verifications": total_verif, "suspects": suspects}
 
 

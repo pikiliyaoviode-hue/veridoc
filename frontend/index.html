@@ -35,6 +35,9 @@ input[type=file]{width:100%;padding:8px;border:1.5px dashed var(--border);border
 .statut-authentique{background:linear-gradient(135deg,#065F46,#059669)}
 .statut-suspect_modifie{background:linear-gradient(135deg,#7F1D1D,#DC2626)}
 .statut-suspect_falsifie{background:linear-gradient(135deg,#9A3412,#EA580C)}
+.statut-signature_valide{background:linear-gradient(135deg,#1E3A8A,#2563EB)}
+.statut-signature_invalide{background:linear-gradient(135deg,#7F1D1D,#DC2626)}
+.statut-a_verifier{background:linear-gradient(135deg,#854D0E,#D97706)}
 .statut-non_verifiable{background:linear-gradient(135deg,#854D0E,#D97706)}
 .score-num{font-size:44px;font-weight:800}
 .score-label{font-size:15px;font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:.03em}
@@ -75,6 +78,11 @@ input[type=file]{width:100%;padding:8px;border:1.5px dashed var(--border);border
       <div class="result" id="result-box"></div>
     </div>
 
+    <div id="admin-zone" style="display:none">
+      <label>Cle administrateur</label>
+      <input type="password" id="admin-key" onchange="if(document.getElementById('tab-registre').style.display==='block') loadRegistre()"/>
+    </div>
+
     <div id="tab-emettre" style="display:none">
       <label>Nom complet du titulaire</label>
       <input type="text" id="e-titulaire" placeholder="ex: Kodjo Yaovi AMEGAN"/>
@@ -101,7 +109,22 @@ input[type=file]{width:100%;padding:8px;border:1.5px dashed var(--border);border
 </div>
 
 <script>
-const API = 'http://localhost:8600';
+const API = '';
+
+// Echappe tout texte venant du serveur avant de l'inserer dans la page (anti-XSS)
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function adminHeaders() {
+  return {'X-Admin-Key': document.getElementById('admin-key').value};
+}
+
+async function lireReponse(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Erreur ' + res.status);
+  return data;
+}
 
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
@@ -109,6 +132,7 @@ function switchTab(tab) {
   ['verifier','emettre','registre'].forEach(t => {
     document.getElementById('tab-'+t).style.display = t===tab ? 'block' : 'none';
   });
+  document.getElementById('admin-zone').style.display = tab === 'verifier' ? 'none' : 'block';
   if (tab === 'registre') loadRegistre();
 }
 
@@ -126,19 +150,20 @@ async function emettre() {
     const fd = new FormData();
     fd.append('titulaire', titulaire); fd.append('institution', institution);
     fd.append('filiere', filiere); fd.append('annee', annee);
-    const res = await fetch(`${API}/api/emettre`, {method:'POST', body:fd});
-    const data = await res.json();
+    const data = await lireReponse(await fetch(`${API}/api/emettre`, {method:'POST', body:fd, headers:adminHeaders()}));
+    const img = await fetch(`${API}${data.url_telechargement}`, {headers:adminHeaders()});
+    const url = URL.createObjectURL(await img.blob());
 
     document.getElementById('doc-preview').innerHTML = `
-      <img src="${API}${data.url_telechargement}" alt="Document genere"/>
+      <img src="${url}" alt="Document genere"/>
       <div class="doc-info">
         <strong>Document enregistre dans le registre officiel</strong><br>
-        Numero : <code>${data.numero_document}</code><br>
+        Numero : <code>${esc(data.numero_document)}</code><br>
         Hash SHA-256 : <code>${data.hash_fichier.substring(0,24)}...</code><br>
-        <a href="${API}${data.url_telechargement}" download style="color:#2563EB">Telecharger l'image</a>
+        <a href="${url}" download="${esc(data.numero_document)}.png" style="color:#2563EB">Telecharger l'image</a>
       </div>`;
   } catch(e) {
-    alert("Erreur — le serveur est-il demarre sur le port 8600 ?");
+    alert(e.message);
   } finally {
     btn.disabled = false; btn.textContent = 'Emettre le document officiel';
   }
@@ -156,11 +181,10 @@ async function verifier() {
     const fd = new FormData();
     fd.append('fichier', fileInput.files[0]);
     if (numero) fd.append('numero_document', numero);
-    const res = await fetch(`${API}/api/verifier`, {method:'POST', body:fd});
-    const data = await res.json();
+    const data = await lireReponse(await fetch(`${API}/api/verifier`, {method:'POST', body:fd}));
     renderResult(data);
   } catch(e) {
-    alert("Erreur — le serveur est-il demarre sur le port 8600 ?");
+    alert(e.message);
   } finally {
     btn.disabled = false; btn.textContent = 'Analyser ce document';
   }
@@ -175,13 +199,20 @@ function renderResult(data) {
     suspect_modifie: 'Document modifie / falsifie',
     suspect_falsifie: 'Falsification probable',
     non_verifiable: 'Non verifiable dans le registre',
+    signature_valide: 'QR signe : comparez les donnees',
+    signature_invalide: 'Signature invalide',
+    a_verifier: 'Verification manuelle requise',
   };
 
   let signalsHtml = data.signaux.map(s => `
     <div class="signal-item">
-      <span class="signal-type">${s.type.replace(/_/g,' ')}</span>
-      ${s.detail}
+      <span class="signal-type">${esc(s.type.replace(/_/g,' '))}</span>
+      ${esc(s.detail)}
     </div>`).join('');
+
+  const d = data.donnees_signees;
+  const signeesHtml = d ? `<div class="doc-info" style="margin-bottom:14px"><strong>Donnees signees par l'emetteur</strong><br>
+    ${['numero','titulaire','institution','filiere','annee'].map(k => `${k} : <strong>${esc(d[k])}</strong>`).join('<br>')}</div>` : '';
 
   let forensicHtml = '';
   if (data.analyse_forensique) {
@@ -200,9 +231,10 @@ function renderResult(data) {
 
   box.innerHTML = `
     <div class="score-banner statut-${data.statut}">
-      <div class="score-num">${data.score_authenticite}/100</div>
-      <div class="score-label">${statutLabels[data.statut] || data.statut}</div>
+      <div class="score-num">${data.score_authenticite === null ? '?' : esc(data.score_authenticite) + '/100'}</div>
+      <div class="score-label">${esc(statutLabels[data.statut] || data.statut)}</div>
     </div>
+    ${signeesHtml}
     ${signalsHtml}
     ${forensicHtml}
   `;
@@ -212,13 +244,13 @@ async function loadRegistre() {
   const el = document.getElementById('registre-list');
   el.innerHTML = '<div class="loading">Chargement...</div>';
   try {
-    const list = await fetch(`${API}/api/registre`).then(r=>r.json());
+    const list = await lireReponse(await fetch(`${API}/api/registre`, {headers:adminHeaders()}));
     el.innerHTML = list.length ? list.map(d => `
       <div class="registre-item">
-        <div><strong>${d.numero_document}</strong><br><span style="color:#94A3B8">${d.titulaire} — ${d.institution}</span></div>
-        <span style="color:#94A3B8">${(d.date_emission||'').substring(0,10)}</span>
+        <div><strong>${esc(d.numero_document)}</strong><br><span style="color:#94A3B8">${esc(d.titulaire)} — ${esc(d.institution)}</span></div>
+        <span style="color:#94A3B8">${esc((d.date_emission||'').substring(0,10))}</span>
       </div>`).join('') : '<div class="loading">Aucun document emis</div>';
-  } catch(e) { el.innerHTML = '<div class="loading">Serveur inaccessible</div>'; }
+  } catch(e) { el.innerHTML = `<div class="loading">${esc(e.message)}</div>`; }
 }
 </script>
 </body>

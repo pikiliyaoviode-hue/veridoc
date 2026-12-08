@@ -49,10 +49,19 @@ pip install -r requirements.txt
 
 ## Lancement
 
-```bash
+Definissez la cle administrateur (obligatoire pour emettre), puis lancez :
+
+```powershell
 cd backend
+$env:VERIDOC_ADMIN_KEY="choisissez-une-longue-cle"
 python main.py
 ```
+
+Sous Linux : `VERIDOC_ADMIN_KEY="..." python main.py`
+
+La cle de signature `backend/cle_privee.pem` est creee au premier
+document emis. Ne la publiez jamais et sauvegardez-la : sans elle, les
+diplomes deja emis ne sont plus verifiables.
 
 Ouvrez **http://localhost:8600** dans votre navigateur.
 
@@ -63,10 +72,8 @@ Ouvrez **http://localhost:8600** dans votre navigateur.
    generee.
 2. Onglet **Verifier** — soumettre cette meme image avec son numero :
    score de 100/100, authenticite confirmee par le registre.
-3. Modifier l'image (par exemple avec un editeur, ou recadrer/coller
-   sur le sceau) et la soumettre a nouveau avec le meme numero :
-   le score chute fortement, et la carte de chaleur ELA montre
-   visuellement la zone modifiee.
+3. Modifier le nom sur l'image et la soumettre a nouveau : les donnees
+   signees du QR code affichent le vrai nom, different du texte modifie.
 4. Soumettre une image avec un numero invente : le systeme indique
    qu'aucune correspondance n'existe dans le registre officiel.
 
@@ -101,10 +108,7 @@ veridoc/
 
 ## Perspectives d'amelioration
 
-- Decodage automatique du QR code integre au document (verification
-  sans saisie manuelle du numero)
-- Signature cryptographique asymetrique de l'autorite emettrice
-  (non-repudiation)
+- Comparaison automatique (OCR) entre le texte et les donnees signees
 - Extension a d'autres types de documents (actes de naissance,
   attestations CNSS/ANPE, permis de conduire)
 - API publique pour integration dans les systemes RH et universitaires
