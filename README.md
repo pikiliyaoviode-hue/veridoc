@@ -1,4 +1,9 @@
-# VeriDoc — Verification d'authenticite des documents officiels
+# VeriDoc — Integrite des documents officiels et academiques
+
+Deux modules :
+
+1. **Authenticite** : emettre et verifier des diplomes (QR code signe).
+2. **Plagiat** : aider les enseignants-chercheurs a reperer les textes copies.
 
 Projet realise dans le cadre d'un hackathon — theme : securisation des
 services publics.
@@ -10,32 +15,28 @@ certificats administratifs) est un probleme reel et couteux pour les
 administrations et les employeurs, qui n'ont generalement aucun moyen
 rapide de verifier l'authenticite d'un document presente.
 
-## La solution technique
+## Module 1 — Authenticite des documents
 
-VeriDoc combine deux mecanismes complementaires :
+1. **Registre d'empreintes SHA-256** : un fichier identique a l'original
+   emis est confirme a 100/100.
+2. **Signature Ed25519 dans le QR code** : numero, titulaire,
+   institution, filiere et annee sont signes par l'emetteur. Sur un scan
+   ou une copie modifiee, VeriDoc affiche les donnees signees, a comparer
+   avec le texte du document.
+3. **Analyse forensique** (indices complementaires, pas des preuves) :
+   ELA, metadonnees EXIF, similarite structurelle (SSIM) du sceau et de
+   l'en-tete.
 
-### 1. Registre officiel d'empreintes cryptographiques
-Quand une administration emet un document, son empreinte SHA-256
-exacte est enregistree dans un registre. Si le fichier soumis
-correspond bit pour bit a l'original enregistre, l'authenticite est
-confirmee a 100% instantanement.
+## Module 2 — Detection de plagiat
 
-### 2. Analyse forensique de l'image (si le document n'est pas retrouve tel quel)
-Trois techniques classiques de forensique numerique, implementees et
-combinees :
+Page http://localhost:8600/plagiat (cle administrateur requise).
 
-- **Error Level Analysis (ELA)** — recompresse l'image et mesure les
-  ecarts de niveau d'erreur. Les zones modifiees apres la derniere
-  compression ressortent visuellement sur une carte de chaleur.
-- **Analyse des metadonnees EXIF** — detecte les traces de logiciels
-  de retouche (Photoshop, GIMP, Canva...).
-- **Similarite structurelle (SSIM)** — compare des zones fixes du
-  document (sceau officiel, en-tete institutionnel) au gabarit
-  officiel connu. Un sceau copie-colle ou grossierement modifie
-  degrade fortement ce score.
-
-Ces signaux sont fusionnes en un score d'authenticite (0-100)
-entierement explique, avec le detail de chaque signal detecte.
+- Formats : PDF, DOCX, TXT
+- **Copie exacte** : suites d'au moins 5 mots identiques (casse, accents
+  et ponctuation ignores), surlignees avec leur pourcentage
+- **Phrases tres proches** : embeddings multilingues calcules en local,
+  seuil 0,80
+- Comparaison avec un **corpus local** (`backend/corpus/`, non publie)
 
 ## Installation
 
@@ -65,17 +66,41 @@ diplomes deja emis ne sont plus verifiables.
 
 Ouvrez **http://localhost:8600** dans votre navigateur.
 
-## Demo pour le jury
+Au premier usage de la detection de phrases proches, un modele
+d'environ 250 Mo est telecharge. Pour le conserver :
 
-1. Onglet **Emettre (Administration)** — creer un document officiel
-   avec un nom, une institution et un diplome. Telecharger l'image
-   generee.
-2. Onglet **Verifier** — soumettre cette meme image avec son numero :
-   score de 100/100, authenticite confirmee par le registre.
-3. Modifier le nom sur l'image et la soumettre a nouveau : les donnees
-   signees du QR code affichent le vrai nom, different du texte modifie.
-4. Soumettre une image avec un numero invente : le systeme indique
-   qu'aucune correspondance n'existe dans le registre officiel.
+```powershell
+$env:FASTEMBED_CACHE_PATH="$HOME\veridoc-modeles"
+```
+
+## Demo pour le jury (5 minutes)
+
+**A. Authenticite**
+
+1. Onglet **Emettre** : saisir la cle, creer un diplome, le telecharger.
+2. Onglet **Verifier** : soumettre ce fichier : **100/100**.
+3. Changer le nom avec Paint, enregistrer sous un autre fichier,
+   resoumettre : VeriDoc affiche le **vrai nom signe**.
+4. Resoumettre ce fichier avec le numero `DIP-0000-ZZ` : **0/100**,
+   numero incoherent avec le QR code.
+
+**B. Plagiat**
+
+1. Creer `source.txt` et l'ajouter au corpus :
+
+   > Un réseau informatique est un ensemble d'équipements reliés entre
+   > eux pour échanger des informations. Le pare-feu filtre le trafic
+   > entrant et sortant du réseau.
+
+2. Creer `travail.txt` et l'analyser :
+
+   > Un réseau informatique est un ensemble d'équipements reliés entre
+   > eux pour échanger des informations. Le pare-feu filtre le trafic qui
+   > entre et qui sort du réseau. Cette dernière phrase est entièrement
+   > personnelle et ne vient d'aucune source.
+
+3. Montrer : la premiere phrase surlignee, la deuxieme signalee comme
+   tres proche, la troisieme non signalee.
 
 ## Structure du projet
 
@@ -84,31 +109,40 @@ veridoc/
 ├── backend/
 │   ├── main.py                      # API FastAPI
 │   ├── database.py                  # SQLite : registre + verifications
+│   ├── essai_modele.py              # Test du modele de similarite
 │   ├── engine/
-│   │   ├── document_generator.py    # Emission de documents (cote admin)
-│   │   ├── forensics.py             # ELA, EXIF, similarite structurelle
-│   │   └── risk_engine.py           # Fusion registre + forensique
-│   └── generated/                   # Documents emis (images PNG)
+│   │   ├── document_generator.py    # Emission des diplomes
+│   │   ├── signature.py             # Signature Ed25519 et QR code
+│   │   ├── forensics.py             # ELA, EXIF, SSIM
+│   │   └── risk_engine.py           # Verification complete
+│   └── plagiat/
+│       ├── extraction.py            # Lecture PDF, DOCX, TXT
+│       ├── similarite.py            # Copie exacte
+│       ├── reformulation.py         # Phrases tres proches
+│       └── api.py                   # Routes web
 ├── frontend/
-│   └── index.html                   # Interface web (emission + verification)
+│   ├── index.html                   # Authenticite
+│   └── plagiat.html                 # Plagiat
 └── requirements.txt
 ```
 
 ## Limites assumees (a mentionner devant le jury)
 
-- L'ELA est plus fiable sur des images ayant deja subi au moins une
-  compression JPEG ; son signal est plus faible sur un PNG natif
-  jamais recompresse.
-- Le registre est simule localement (SQLite) — un deploiement reel
-  necessiterait une infrastructure partagee entre administrations,
-  avec signature cryptographique de l'autorite emettrice.
-- La comparaison de zones fixes (sceau, en-tete) suppose un gabarit
-  connu par type de document — chaque nouvelle administration doit
-  enregistrer son propre gabarit de reference.
+- La comparaison entre donnees signees et texte du diplome est visuelle
+  (pas d'OCR).
+- L'ELA et le SSIM ne detectent pas toutes les retouches (un nom modifie
+  peut passer) ; la signature est la protection principale.
+- Le gabarit de reference correspond a une seule institution.
+- Registre local (SQLite) et une seule cle administrateur.
+- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes.
+- La reformulation profonde n'est pas detectee de facon fiable : aux
+  essais, une phrase de sens contraire obtenait un score superieur a de
+  vraies reformulations.
+- Un score de similarite n'est pas une preuve : l'enseignant decide.
 
 ## Perspectives d'amelioration
 
-- Comparaison automatique (OCR) entre le texte et les donnees signees
-- Extension a d'autres types de documents (actes de naissance,
-  attestations CNSS/ANPE, permis de conduire)
-- API publique pour integration dans les systemes RH et universitaires
+- OCR pour comparer automatiquement le texte et les donnees signees
+- Un meilleur modele de detection de reformulation, evalue sur un jeu de test
+- Comparaison de code source (travaux d'informatique)
+- Comptes par administration et registre partage
