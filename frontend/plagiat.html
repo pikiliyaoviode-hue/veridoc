@@ -7,92 +7,245 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',system-ui,sans-serif;background:#F8FAFC;color:#0F172A}
-header{background:linear-gradient(135deg,#1E3A8A,#2563EB);color:#fff;padding:24px;text-align:center}
-header a{color:#fff;font-size:13px}
-main{max-width:820px;margin:0 auto;padding:20px}
+header{background:linear-gradient(135deg,#1E3A8A,#2563EB);color:#fff;padding:20px;text-align:center}
+header a,header button.lien{color:#fff;font-size:13px}
+main{max-width:860px;margin:0 auto;padding:20px}
 section{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:20px;margin-bottom:16px}
 h2{font-size:15px;margin-bottom:10px}
-input{width:100%;padding:10px;border:1.5px solid #E2E8F0;border-radius:9px}
+label{display:block;font-size:12px;font-weight:600;color:#64748B;margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1.5px solid #E2E8F0;border-radius:9px;font:inherit}
 button{background:#2563EB;color:#fff;border:0;border-radius:9px;padding:11px;width:100%;margin-top:10px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}
+button.lien{background:none;width:auto;margin:0;padding:0;font-weight:400;text-decoration:underline}
+button.petit{width:auto;padding:6px 10px;margin:0;font-size:12px}
+nav{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+nav button{flex:1;margin:0;background:#F1F5F9;color:#64748B;min-width:110px}
+nav button.actif{background:#1E3A8A;color:#fff}
 ul{margin:10px 0 0 18px;font-size:13px}
+.ligne{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #F1F5F9;font-size:13px;flex-wrap:wrap}
 #message{color:#DC2626;font-size:13px;margin-bottom:12px}
 #score{font-size:38px;font-weight:800;color:#1E3A8A}
 #texte{margin-top:14px;line-height:1.7;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 mark{background:#FDE68A}
 small{color:#64748B}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><h1>Detection de plagiat</h1><a href="/">&larr; Verification de documents</a></header>
+<header>
+  <h1>Detection de plagiat</h1>
+  <p><a href="/">&larr; Verification de documents</a>
+     <span id="session" hidden> &middot; <span id="qui"></span> &middot; <button class="lien" id="b-sortie">Deconnexion</button></span></p>
+</header>
 <main>
   <p id="message"></p>
-  <section><h2>Cle administrateur</h2><input type="password" id="cle"></section>
-  <section>
-    <h2>1. Corpus de reference</h2>
-    <input type="file" id="f-corpus" accept=".pdf,.docx,.txt" multiple>
-    <button id="b-corpus">Ajouter au corpus</button>
-    <ul id="liste"></ul>
+
+  <section id="v-connexion">
+    <h2>Connexion</h2>
+    <label for="email">E-mail</label><input id="email" type="email" autocomplete="username">
+    <label for="mdp">Mot de passe</label><input id="mdp" type="password" autocomplete="current-password">
+    <button id="b-connexion">Se connecter</button>
   </section>
-  <section>
-    <h2>2. Document a analyser</h2>
-    <input type="file" id="f-doc" accept=".pdf,.docx,.txt">
-    <button id="b-doc">Analyser</button>
-  </section>
-  <section id="resultat" hidden>
-    <div id="score"></div>
-    <small id="resume"></small>
-    <ul id="sources"></ul>
-    <div id="texte"></div>
-    <h2 style="margin-top:18px">Phrases tres proches (a verifier)</h2>
-    <ul id="reformulations"></ul>
-  </section>
+
+  <div id="v-app" hidden>
+    <nav id="onglets">
+      <button data-v="analyser">Analyser</button>
+      <button data-v="historique">Historique</button>
+      <button data-v="corpus">Corpus</button>
+      <button data-v="utilisateurs" id="o-admin" hidden>Utilisateurs</button>
+    </nav>
+
+    <section data-vue="analyser">
+      <h2>Document a analyser</h2>
+      <input type="file" id="f-doc" accept=".pdf,.docx,.txt" aria-label="Document a analyser">
+      <button id="b-doc">Analyser</button>
+    </section>
+
+    <section data-vue="historique" hidden>
+      <h2>Analyses precedentes</h2>
+      <div id="liste-analyses"></div>
+    </section>
+
+    <section data-vue="corpus" hidden>
+      <h2>Corpus de reference</h2>
+      <div id="ajout-corpus">
+        <input type="file" id="f-corpus" accept=".pdf,.docx,.txt" multiple aria-label="Fichiers a ajouter au corpus">
+        <button id="b-corpus">Ajouter au corpus</button>
+      </div>
+      <div id="liste-corpus"></div>
+    </section>
+
+    <section data-vue="utilisateurs" hidden>
+      <h2>Nouveau compte</h2>
+      <label for="u-email">E-mail</label><input id="u-email" type="email">
+      <label for="u-nom">Nom</label><input id="u-nom">
+      <label for="u-role">Role</label>
+      <select id="u-role"><option value="enseignant">Enseignant-chercheur</option>
+        <option value="responsable">Responsable pedagogique</option>
+        <option value="administrateur">Administrateur</option></select>
+      <label for="u-mdp">Mot de passe (10 caracteres minimum)</label><input id="u-mdp" type="password" autocomplete="new-password">
+      <button id="b-utilisateur">Creer le compte</button>
+      <h2 style="margin-top:20px">Comptes</h2>
+      <div id="liste-utilisateurs"></div>
+    </section>
+
+    <section id="resultat" hidden>
+      <small id="nom-analyse"></small>
+      <div id="score"></div>
+      <small id="resume"></small>
+      <ul id="sources"></ul>
+      <div id="texte"></div>
+      <h2 style="margin-top:18px">Phrases tres proches (a verifier)</h2>
+      <ul id="reformulations"></ul>
+    </section>
+  </div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
+const ROLES = {administrateur: 'Administrateur', enseignant: 'Enseignant-chercheur', responsable: 'Responsable pedagogique'};
+let moi = null;
 
-// textContent uniquement : le contenu des documents n'est jamais interprete comme du HTML
-function element(balise, texte) {
+// Tout texte venant du serveur passe par textContent : jamais interprete comme du HTML
+function el(balise, texte, classe) {
   const e = document.createElement(balise);
-  e.textContent = texte;
+  if (texte !== undefined) e.textContent = texte;
+  if (classe) e.className = classe;
   return e;
 }
 
-async function appel(url, fichier) {
-  const options = {headers: {'X-Admin-Key': $('cle').value}};
-  if (fichier) {
+async function appel(url, options = {}) {
+  options.headers = {'X-Requested-With': 'veridoc'};
+  if (options.corps) {
     options.method = 'POST';
     options.body = new FormData();
-    options.body.append('fichier', fichier);
+    for (const [k, v] of Object.entries(options.corps)) options.body.append(k, v);
   }
   const res = await fetch(url, options);
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && moi) { moi = null; montrerConnexion(); }
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Erreur ' + res.status);
   return data;
 }
 
-async function listerCorpus() {
-  const noms = await appel('/api/plagiat/corpus');
-  $('liste').replaceChildren(...noms.map(n => element('li', n)));
-}
-
 async function executer(bouton, action) {
   $('message').textContent = '';
-  bouton.disabled = true;
+  if (bouton) bouton.disabled = true;
   try { await action(); }
   catch (e) { $('message').textContent = e.message; window.scrollTo(0, 0); }
-  finally { bouton.disabled = false; }
+  finally { if (bouton) bouton.disabled = false; }
 }
 
-$('cle').onchange = () => executer($('b-corpus'), listerCorpus);
+function montrerConnexion() {
+  $('v-connexion').hidden = false; $('v-app').hidden = true; $('session').hidden = true;
+}
+
+function montrerApp() {
+  $('v-connexion').hidden = true; $('v-app').hidden = false; $('session').hidden = false;
+  $('qui').textContent = moi.nom + ' (' + ROLES[moi.role] + ')';
+  $('o-admin').hidden = moi.role !== 'administrateur';
+  document.querySelector('[data-v=analyser]').hidden = moi.role === 'responsable';
+  vue(moi.role === 'responsable' ? 'historique' : 'analyser');
+}
+
+function vue(nom) {
+  document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.v === nom));
+  document.querySelectorAll('[data-vue]').forEach(s => s.hidden = s.dataset.vue !== nom);
+  $('resultat').hidden = true;
+  const peutAnalyser = moi.role !== 'responsable';
+  $('ajout-corpus').hidden = !peutAnalyser;
+  if (nom === 'historique') chargerAnalyses();
+  if (nom === 'corpus') chargerCorpus();
+  if (nom === 'utilisateurs') chargerUtilisateurs();
+}
+
+function afficher(r) {
+  $('nom-analyse').textContent = r.nom_fichier;
+  $('score').textContent = r.pourcentage_total + ' %';
+  $('resume').textContent = 'du texte retrouve dans ' + r.nb_sources + ' source(s). '
+    + 'Une similarite n\'est pas une preuve : verifiez les citations.';
+  $('sources').replaceChildren(...r.sources.map(s => el('li', s.source + ' : ' + s.pourcentage + ' %')));
+  $('texte').replaceChildren(...r.segments.map(s => el(s.copie ? 'mark' : 'span', s.texte)));
+  const ref = r.reformulations;
+  const lignes = ref === null ? ['Analyse indisponible : voir le terminal du serveur']
+    : ref.length === 0 ? ['Aucune phrase proche detectee']
+    : ref.map(x => '« ' + x.phrase + ' » ressemble a « ' + x.phrase_source + ' » (' + x.source
+        + ', similarite ' + x.similarite + ')');
+  $('reformulations').replaceChildren(...lignes.map(t => el('li', t)));
+  $('resultat').hidden = false;
+  $('resultat').scrollIntoView();
+}
+
+function date(iso) { return new Date(iso).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}); }
+
+async function chargerAnalyses() {
+  const liste = await appel('/api/plagiat/analyses');
+  $('liste-analyses').replaceChildren(...(liste.length ? liste : [null]).map(a => {
+    if (!a) return el('small', 'Aucune analyse pour le moment');
+    const ligne = el('div', undefined, 'ligne');
+    ligne.append(el('span', a.nom_fichier + ' · ' + a.taux + ' % · ' + a.auteur + ' · ' + date(a.cree_le)));
+    const b = el('button', 'Ouvrir', 'petit');
+    b.onclick = () => executer(b, async () => afficher(await appel('/api/plagiat/analyses/' + a.id)));
+    ligne.append(b);
+    return ligne;
+  }));
+}
+
+async function chargerCorpus() {
+  const admin = moi.role === 'administrateur';
+  const liste = await appel('/api/plagiat/corpus' + (admin ? '?archives=true' : ''));
+  $('liste-corpus').replaceChildren(...(liste.length ? liste : [null]).map(d => {
+    if (!d) return el('small', 'Le corpus est vide');
+    const ligne = el('div', undefined, 'ligne');
+    ligne.append(el('span', d.nom + (d.archive ? ' (archive)' : '') + ' · ' + d.auteur + ' · ' + date(d.ajoute_le)));
+    if (admin) {
+      const b = el('button', d.archive ? 'Restaurer' : 'Archiver', 'petit');
+      b.onclick = () => executer(b, async () => {
+        await appel('/api/plagiat/corpus/' + d.id + '/archive', {corps: {archive: !d.archive}});
+        await chargerCorpus();
+      });
+      ligne.append(b);
+    }
+    return ligne;
+  }));
+}
+
+async function chargerUtilisateurs() {
+  const liste = await appel('/api/plagiat/utilisateurs');
+  $('liste-utilisateurs').replaceChildren(...liste.map(u => {
+    const ligne = el('div', undefined, 'ligne');
+    ligne.append(el('span', u.nom + ' · ' + u.email + ' · ' + ROLES[u.role] + (u.actif ? '' : ' (desactive)')));
+    const b = el('button', u.actif ? 'Desactiver' : 'Activer', 'petit');
+    b.onclick = () => executer(b, async () => {
+      await appel('/api/plagiat/utilisateurs/' + u.id + '/actif', {corps: {actif: !u.actif}});
+      await chargerUtilisateurs();
+    });
+    ligne.append(b);
+    return ligne;
+  }));
+}
+
+$('b-connexion').onclick = () => executer($('b-connexion'), async () => {
+  moi = await appel('/api/plagiat/connexion', {corps: {email: $('email').value, mot_de_passe: $('mdp').value}});
+  $('mdp').value = '';
+  montrerApp();
+});
+$('mdp').onkeydown = e => { if (e.key === 'Enter') $('b-connexion').click(); };
+
+$('b-sortie').onclick = () => executer(null, async () => {
+  await appel('/api/plagiat/deconnexion', {corps: {}});
+  moi = null; montrerConnexion();
+});
+
+document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => executer(null, async () => vue(b.dataset.v)));
 
 $('b-corpus').onclick = () => executer($('b-corpus'), async () => {
   const erreurs = [];
   for (const f of $('f-corpus').files) {
-    try { await appel('/api/plagiat/corpus', f); }
+    try { await appel('/api/plagiat/corpus', {corps: {fichier: f}}); }
     catch (e) { erreurs.push(f.name + ' : ' + e.message); }
   }
-  await listerCorpus();
+  $('f-corpus').value = '';
+  await chargerCorpus();
   if (erreurs.length) throw new Error(erreurs.join(' | '));
 });
 
@@ -100,21 +253,18 @@ $('b-doc').onclick = () => executer($('b-doc'), async () => {
   $('resultat').hidden = true;
   const f = $('f-doc').files[0];
   if (!f) throw new Error('Choisissez un document');
-  const r = await appel('/api/plagiat/analyser', f);
-  $('score').textContent = r.pourcentage_total + ' %';
-  $('resume').textContent = 'du texte retrouve dans ' + r.nb_sources + ' source(s). '
-    + 'Une similarite n\'est pas une preuve : verifiez les citations.'
-    + (r.ignores.length ? ' Fichiers illisibles ignores : ' + r.ignores.join(', ') : '');
-  $('sources').replaceChildren(...r.sources.map(s => element('li', s.source + ' : ' + s.pourcentage + ' %')));
-  $('texte').replaceChildren(...r.segments.map(s => element(s.copie ? 'mark' : 'span', s.texte)));
-  const ref = r.reformulations;
-  const lignes = ref === null ? ['Analyse indisponible : voir le terminal du serveur']
-    : ref.length === 0 ? ['Aucune phrase proche detectee']
-    : ref.map(x => '« ' + x.phrase + ' » ressemble a « ' + x.phrase_source + ' » (' + x.source
-        + ', similarite ' + x.similarite + ')');
-  $('reformulations').replaceChildren(...lignes.map(t => element('li', t)));
-  $('resultat').hidden = false;
+  afficher(await appel('/api/plagiat/analyser', {corps: {fichier: f}}));
 });
+
+$('b-utilisateur').onclick = () => executer($('b-utilisateur'), async () => {
+  await appel('/api/plagiat/utilisateurs', {corps: {
+    email: $('u-email').value, nom: $('u-nom').value, role: $('u-role').value, mot_de_passe: $('u-mdp').value}});
+  ['u-email', 'u-nom', 'u-mdp'].forEach(i => $(i).value = '');
+  await chargerUtilisateurs();
+});
+
+// Session deja ouverte (cookie) : on reprend directement
+appel('/api/plagiat/moi').then(u => { moi = u; montrerApp(); }).catch(() => montrerConnexion());
 </script>
 </body>
 </html>

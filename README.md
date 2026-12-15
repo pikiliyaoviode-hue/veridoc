@@ -29,14 +29,27 @@ rapide de verifier l'authenticite d'un document presente.
 
 ## Module 2 — Detection de plagiat
 
-Page http://localhost:8600/plagiat (cle administrateur requise).
+Page http://localhost:8600/plagiat (connexion par compte).
+
+Premier lancement : creer le compte administrateur (depuis `backend`) :
+
+```powershell
+python -m plagiat.creer_admin
+```
+
+Roles : **administrateur** (comptes, archivage du corpus), **enseignant**
+(analyse, ajout au corpus, ses propres analyses), **responsable**
+(consultation de toutes les analyses). Mots de passe haches (scrypt),
+sessions en cookie HttpOnly, blocage apres 5 echecs, journal d'activite.
+En HTTPS, definir `VERIDOC_HTTPS=1`.
+
 
 - Formats : PDF, DOCX, TXT
 - **Copie exacte** : suites d'au moins 5 mots identiques (casse, accents
   et ponctuation ignores), surlignees avec leur pourcentage
 - **Phrases tres proches** : embeddings multilingues calcules en local,
   seuil 0,80
-- Comparaison avec un **corpus local** (`backend/corpus/`, non publie)
+- Corpus et analyses enregistres dans `backend/plagiat.db` (non publie) ; historique consultable
 
 ## Installation
 
@@ -134,7 +147,7 @@ veridoc/
   peut passer) ; la signature est la protection principale.
 - Le gabarit de reference correspond a une seule institution.
 - Registre local (SQLite) et une seule cle administrateur.
-- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes.
+- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes, pas encore d'ODT, d'export PDF ni de validation des alertes. Seul le texte des documents est conserve, non chiffre.
 - La reformulation profonde n'est pas detectee de facon fiable : aux
   essais, une phrase de sens contraire obtenait un score superieur a de
   vraies reformulations.

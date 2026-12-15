@@ -13,6 +13,7 @@ import os
 
 import database
 from engine import document_generator, risk_engine
+from plagiat import db as plagiat_db
 from plagiat.api import router as routes_plagiat
 
 MAX_OCTETS = 10 * 1024 * 1024
@@ -21,6 +22,7 @@ MAX_OCTETS = 10 * 1024 * 1024
 @asynccontextmanager
 async def lifespan(app):
     database.init_db()
+    plagiat_db.init()
     yield
 
 
@@ -38,7 +40,7 @@ def exiger_admin(x_admin_key: str = Header("")):
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
 
-app.include_router(routes_plagiat, dependencies=[Depends(exiger_admin)])
+app.include_router(routes_plagiat)
 
 
 @app.get("/plagiat")
