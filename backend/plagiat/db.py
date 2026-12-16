@@ -76,6 +76,20 @@ def init():
             date TEXT NOT NULL,
             PRIMARY KEY (analyse_id, numero)
         );
+        CREATE TABLE IF NOT EXISTS cache_externe (
+            cle TEXT PRIMARY KEY,
+            valeur TEXT NOT NULL,
+            date TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS recherches_externes (
+            analyse_id INTEGER PRIMARY KEY REFERENCES analyses(id) ON DELETE CASCADE,
+            etat TEXT NOT NULL,
+            fait INTEGER NOT NULL DEFAULT 0,
+            total INTEGER NOT NULL DEFAULT 0,
+            resultat TEXT,
+            message TEXT,
+            maj TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS journal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             utilisateur_id INTEGER,
@@ -84,6 +98,13 @@ def init():
             date TEXT NOT NULL
         );
         """)
+    _reprise()
+
+
+def _reprise():
+    """Une recherche en cours au moment d'un arret du serveur ne reprendra pas."""
+    with conn() as c:
+        c.execute("UPDATE recherches_externes SET etat='interrompu' WHERE etat='en_cours'")
 
 
 def journaliser(utilisateur_id, action, detail=None):
@@ -281,3 +302,46 @@ def statuts_pour(ids: list) -> dict:
                            f"WHERE analyse_id IN ({marques})", ids):
             resultat.setdefault(r["analyse_id"], {})[r["numero"]] = dict(r)
         return resultat
+
+
+# ---------- recherche externe ----------
+def cache_lire(cle, ttl_jours=7):
+    with conn() as c:
+        r = c.execute("SELECT valeur, date FROM cache_externe WHERE cle=?", (cle,)).fetchone()
+    if r and r["date"] > (maintenant() - timedelta(days=ttl_jours)).isoformat():
+        return r["valeur"]
+    return None
+
+
+def cache_ecrire(cle, valeur):
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO cache_externe VALUES (?,?,?)", (cle, valeur, maintenant().isoformat()))
+
+
+def externe_creer(analyse_id):
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO recherches_externes (analyse_id, etat, maj) VALUES (?, 'en_cours', ?)",
+                  (analyse_id, maintenant().isoformat()))
+
+
+def externe_progres(analyse_id, fait, total):
+    with conn() as c:
+        c.execute("UPDATE recherches_externes SET fait=?, total=?, maj=? WHERE analyse_id=?",
+                  (fait, total, maintenant().isoformat(), analyse_id))
+
+
+def externe_terminer(analyse_id, etat, resultat, message):
+    with conn() as c:
+        c.execute("UPDATE recherches_externes SET etat=?, resultat=?, message=?, maj=? WHERE analyse_id=?",
+                  (etat, json.dumps(resultat, ensure_ascii=False) if resultat is not None else None,
+                   message, maintenant().isoformat(), analyse_id))
+
+
+def externe_lire(analyse_id):
+    with conn() as c:
+        r = c.execute("SELECT * FROM recherches_externes WHERE analyse_id=?", (analyse_id,)).fetchone()
+    if not r:
+        return None
+    d = dict(r)
+    d["resultat"] = json.loads(d["resultat"]) if d["resultat"] else None
+    return d

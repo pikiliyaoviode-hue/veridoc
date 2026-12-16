@@ -80,6 +80,11 @@ small{color:#64748B}
     <section data-vue="analyser">
       <h2>Document a analyser</h2>
       <input type="file" id="f-doc" accept=".pdf,.docx,.txt" aria-label="Document a analyser">
+      <label style="display:flex;gap:8px;align-items:flex-start;text-transform:none;font-weight:400">
+        <input type="checkbox" id="c-externe" style="width:auto;margin-top:3px">
+        <span>Rechercher aussi sur Internet (Wikipedia, arXiv). Seuls de courts extraits de 12 mots
+        maximum sont envoyes a ces services, jamais le document entier.</span>
+      </label>
       <button id="b-doc">Analyser</button>
     </section>
 
@@ -133,6 +138,8 @@ small{color:#64748B}
       <h2 style="margin-top:18px">Alertes</h2>
       <div id="alertes"></div>
       <div id="vue-source" hidden></div>
+      <h2 style="margin-top:18px">Sources externes</h2>
+      <div id="externe"></div>
       <h2 style="margin-top:18px">Texte analyse</h2>
       <div id="texte"></div>
       <h2 style="margin-top:18px">Phrases tres proches (a verifier)</h2>
@@ -199,6 +206,7 @@ function vue(nom) {
   if (nom === 'utilisateurs') chargerUtilisateurs();
 }
 
+let minuteur = null;
 const STATUTS = {a_verifier: 'A verifier', faux_positif: 'Faux positif', confirme: 'Confirme'};
 const COULEURS = {vert: '#059669', orange: '#D97706', rouge: '#DC2626'};
 
@@ -209,6 +217,7 @@ function afficher(r) {
   $('resume').textContent = 'apres validation des alertes (taux initial : ' + r.taux_initial + ' %), '
     + 'compare a ' + r.nb_sources + ' document(s). Une similarite n\'est pas une preuve : verifiez les citations.';
   $('lien-pdf').href = '/api/plagiat/analyses/' + r.id + '/pdf';
+  suivreExterne(r.id, r.externe);
   $('sources').replaceChildren(...r.sources.map(s => el('li', s.source + ' : ' + s.pourcentage + ' %')));
   $('vue-source').hidden = true;
 
@@ -228,6 +237,44 @@ function afficher(r) {
         + ', similarite ' + x.similarite + ')');
   $('reformulations').replaceChildren(...lignes.map(t => el('li', t)));
   $('resultat').hidden = false;
+}
+
+function suivreExterne(id, e) {
+  clearTimeout(minuteur);
+  const zone = $('externe');
+  if (!e) { zone.replaceChildren(el('small', 'Recherche sur Internet non demandee pour cette analyse.')); return; }
+  if (e.etat === 'en_cours') {
+    zone.replaceChildren(el('small', 'Recherche en cours : ' + e.fait + ' / ' + (e.total || '…') + ' passages verifies'));
+    minuteur = setTimeout(async () => {
+      try { suivreExterne(id, await appel('/api/plagiat/analyses/' + id + '/externe')); } catch (x) { /* on reessaie au prochain affichage */ }
+    }, 2500);
+    return;
+  }
+  if (e.etat !== 'termine' || !e.resultat) {
+    zone.replaceChildren(el('small', e.etat === 'interrompu'
+      ? 'La recherche a ete interrompue (arret du serveur). Relancez une analyse.' : (e.message || 'Recherche impossible')));
+    return;
+  }
+  const res = e.resultat;
+  const bloc = [];
+  if (!res.passages_testes) bloc.push(el('small', 'Texte trop court : aucun passage de 12 mots a rechercher.'));
+  else if (!res.sources.length) bloc.push(el('small', 'Aucune source externe retrouvee (' + res.passages_testes + ' passages verifies).'));
+  for (const s of res.sources) {
+    const c = el('div', undefined, 'alerte');
+    const t = el('div'); t.append(el('strong', s.source + ' : ' + s.pourcentage + ' %'));
+    c.append(t);
+    if (/^https:\/\/(fr\.wikipedia\.org|en\.wikipedia\.org|arxiv\.org)\//.test(s.url)) {
+      const a = el('a', 'Ouvrir la source'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; c.append(a);
+    }
+    for (const p of s.passages) c.append(el('blockquote', '« ' + (p.length > 300 ? p.slice(0, 300) + '…' : p) + ' »'));
+    bloc.push(c);
+  }
+  const notes = [res.passages_testes + ' passage(s) verifie(s), ' + res.documents_compares + ' document(s) compare(s).'];
+  if (res.erreurs) notes.push(res.erreurs + ' requete(s) ont echoue.');
+  if (res.services_bloques.length) notes.push('Service limite ou indisponible : ' + res.services_bloques.join(', ') + '.');
+  notes.push('Contenus payants, prives ou non indexes non analysables. Ces taux ne sont pas inclus dans le taux ci-dessus.');
+  bloc.push(el('small', notes.join(' ')));
+  zone.replaceChildren(...bloc);
 }
 
 function carte(r, a) {
@@ -388,7 +435,7 @@ $('b-doc').onclick = () => executer($('b-doc'), async () => {
   $('resultat').hidden = true;
   const f = $('f-doc').files[0];
   if (!f) throw new Error('Choisissez un document');
-  afficher(await appel('/api/plagiat/analyser', {corps: {fichier: f}}));
+  afficher(await appel('/api/plagiat/analyser', {corps: {fichier: f, chercher_sur_internet: $('c-externe').checked}}));
   $('resultat').scrollIntoView();
 });
 

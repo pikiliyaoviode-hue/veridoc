@@ -43,6 +43,10 @@ Roles : **administrateur** (comptes, archivage du corpus), **enseignant**
 sessions en cookie HttpOnly, blocage apres 5 echecs, journal d'activite.
 En HTTPS, definir `VERIDOC_HTTPS=1`.
 
+Pour la recherche externe, Wikimedia demande un contact dans le
+`User-Agent` : `$env:VERIDOC_CONTACT="votre.email@exemple.tg"`.
+Test en direct d'une phrase : `python -m plagiat.externe "phrase copiee"`.
+
 
 - Formats : PDF, DOCX, TXT
 - **Copie exacte** : suites d'au moins 5 mots identiques (casse, accents
@@ -54,6 +58,13 @@ En HTTPS, definir `VERIDOC_HTTPS=1`.
 - **Tableau de bord** : nombre d'analyses, taux moyen, repartition
   vert/orange/rouge, analyses par jour, alertes a verifier et documents
   a risque (administrateur et responsable : tout ; enseignant : ses analyses)
+- **Sources externes** (case a cocher, desactivee par defaut) : Wikipedia
+  (francais ou anglais selon le texte) et arXiv, en arriere-plan avec
+  indicateur de progression. Une trentaine de passages de 12 mots
+  maximum sont envoyes entre guillemets ; seuls ces extraits quittent le
+  serveur. Reponses gardees 7 jours en cache. Regles des services
+  respectees : arXiv une requete toutes les 3 secondes, Wikimedia en serie
+  avec `maxlag`. arXiv ne fournit que titre et resume.
 - **Phrases tres proches** : embeddings multilingues calcules en local,
   seuil 0,80
 - Corpus et analyses enregistres dans `backend/plagiat.db` (non publie) ; historique consultable
@@ -140,6 +151,7 @@ veridoc/
 │       ├── extraction.py            # Lecture PDF, DOCX, TXT
 │       ├── similarite.py            # Copie exacte
 │       ├── rapport.py               # Rapport, taux ajuste, export PDF
+│       ├── externe.py               # Wikipedia et arXiv, cache, arriere-plan
 │       ├── reformulation.py         # Phrases tres proches
 │       ├── db.py, securite.py       # Base SQLite, comptes, sessions
 │       └── api.py                   # Routes web
@@ -157,7 +169,7 @@ veridoc/
   peut passer) ; la signature est la protection principale.
 - Le gabarit de reference correspond a une seule institution.
 - Registre local (SQLite) et une seule cle administrateur.
-- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes, pas encore d'ODT. Seul le texte des documents est conserve, non chiffre.
+- Plagiat : la recherche externe couvre Wikipedia et arXiv (resumes seulement), pas le web general ni HAL ; pas de lecture des PDF scannes, pas encore d'ODT. Le taux externe n'est pas inclus dans le taux interne. Seul le texte des documents est conserve, non chiffre.
 - La reformulation profonde n'est pas detectee de facon fiable : aux
   essais, une phrase de sens contraire obtenait un score superieur a de
   vraies reformulations.

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 
-from plagiat import db, rapport, securite
+from plagiat import db, externe, rapport, securite
 from plagiat.extraction import FORMATS, extraire_texte
 from plagiat.reformulation import detecter
 from plagiat.similarite import comparer
@@ -197,11 +197,13 @@ def _acces(analyse_id: int, u: dict) -> tuple[dict, bool]:
 
 def _rapport(analyse_id: int, u: dict) -> dict:
     a, modifiable = _acces(analyse_id, u)
-    return rapport.construire(a, db.statuts_alertes(analyse_id), modifiable)
+    r = rapport.construire(a, db.statuts_alertes(analyse_id), modifiable)
+    r["externe"] = db.externe_lire(analyse_id)
+    return r
 
 
 @router.post("/analyser", dependencies=[Depends(exiger_entete)])
-def analyser(fichier: UploadFile = File(...),
+def analyser(fichier: UploadFile = File(...), chercher_sur_internet: bool = Form(False),
              u: dict = Depends(exiger_role("administrateur", "enseignant"))):
     nom, texte = _lire(fichier)
     sources = db.textes_references()
@@ -217,6 +219,10 @@ def analyser(fichier: UploadFile = File(...),
     resultat["alertes_sources"] = _sources_des_alertes(resultat, sources)
     analyse_id = db.enregistrer_analyse(u["id"], nom, resultat)
     db.journaliser(u["id"], "analyse", f"{nom} : {resultat['pourcentage_total']} %")
+    if chercher_sur_internet:
+        # Seuls de courts extraits (12 mots) quittent le serveur, jamais le document entier
+        externe.lancer(analyse_id, texte, [seg["texte"] for seg in resultat["segments"] if seg["copie"]])
+        db.journaliser(u["id"], "recherche_externe", f"analyse {analyse_id}")
     return _rapport(analyse_id, u)
 
 
@@ -229,6 +235,12 @@ def historique(u: dict = Depends(utilisateur_courant)):
 @router.get("/analyses/{analyse_id}")
 def lire_analyse(analyse_id: int, u: dict = Depends(utilisateur_courant)):
     return _rapport(analyse_id, u)
+
+
+@router.get("/analyses/{analyse_id}/externe")
+def etat_externe(analyse_id: int, u: dict = Depends(utilisateur_courant)):
+    _acces(analyse_id, u)
+    return db.externe_lire(analyse_id) or {"etat": "absente"}
 
 
 @router.post("/analyses/{analyse_id}/alertes/{numero}", dependencies=[Depends(exiger_entete)])
