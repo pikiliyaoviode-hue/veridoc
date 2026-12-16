@@ -67,6 +67,15 @@ def init():
             resultat TEXT NOT NULL,
             cree_le TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS alertes (
+            analyse_id INTEGER NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+            numero INTEGER NOT NULL,
+            statut TEXT NOT NULL,
+            annotation TEXT NOT NULL DEFAULT '',
+            utilisateur_id INTEGER NOT NULL REFERENCES utilisateurs(id),
+            date TEXT NOT NULL,
+            PRIMARY KEY (analyse_id, numero)
+        );
         CREATE TABLE IF NOT EXISTS journal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             utilisateur_id INTEGER,
@@ -214,3 +223,30 @@ def lire_analyse(analyse_id):
         d = dict(r)
         d["resultat"] = json.loads(d["resultat"])
         return d
+
+
+def lire_reference(doc_id):
+    with conn() as c:
+        r = c.execute("SELECT id, nom, texte FROM documents_reference WHERE id=?", (doc_id,)).fetchone()
+        return dict(r) if r else None
+
+
+# ---------- alertes ----------
+STATUTS = ("a_verifier", "faux_positif", "confirme")
+
+
+def statuts_alertes(analyse_id) -> dict:
+    with conn() as c:
+        return {r["numero"]: dict(r) for r in c.execute("""
+            SELECT a.numero, a.statut, a.annotation, a.date, u.nom AS par FROM alertes a
+            JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE a.analyse_id = ?""", (analyse_id,))}
+
+
+def poser_statut(analyse_id, numero, statut, annotation, utilisateur_id):
+    with conn() as c:
+        c.execute("""
+            INSERT INTO alertes (analyse_id, numero, statut, annotation, utilisateur_id, date)
+            VALUES (?,?,?,?,?,?)
+            ON CONFLICT(analyse_id, numero) DO UPDATE SET statut=excluded.statut,
+              annotation=excluded.annotation, utilisateur_id=excluded.utilisateur_id, date=excluded.date
+        """, (analyse_id, numero, statut, annotation, utilisateur_id, maintenant().isoformat()))

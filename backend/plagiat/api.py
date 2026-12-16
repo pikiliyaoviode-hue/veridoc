@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 
-from plagiat import db, securite
+from plagiat import db, rapport, securite
 from plagiat.extraction import FORMATS, extraire_texte
 from plagiat.reformulation import detecter
 from plagiat.similarite import comparer
@@ -166,6 +166,39 @@ def archiver(doc_id: int, archive: bool = Form(...), u: dict = Depends(admin)):
 
 
 # ---------- analyses ----------
+def _separer_source(cle: str) -> tuple[int | None, str]:
+    """'memoire.pdf (n12)' -> (12, 'memoire.pdf')."""
+    m = re.fullmatch(r"(.*) \(n(\d+)\)", cle)
+    return (int(m.group(2)), m.group(1)) if m else (None, cle)
+
+
+def _sources_des_alertes(resultat: dict, sources: dict) -> list:
+    """Pour chaque passage copie, les documents de reference qui le contiennent."""
+    liste = []
+    for seg in resultat["segments"]:
+        if not seg["copie"]:
+            continue
+        liste.append([
+            {"id": _separer_source(d["source"])[0], "nom": _separer_source(d["source"])[1],
+             "pourcentage": d["pourcentage"]}
+            for d in comparer(seg["texte"], sources)["sources"]])
+    return liste
+
+
+def _acces(analyse_id: int, u: dict) -> tuple[dict, bool]:
+    """Retourne (analyse, modifiable) ou refuse l'acces."""
+    a = db.lire_analyse(analyse_id)
+    voit_tout = u["role"] in ("administrateur", "responsable")
+    if not a or (not voit_tout and a["utilisateur_id"] != u["id"]):
+        raise HTTPException(404, "Analyse introuvable")
+    return a, u["role"] == "administrateur" or a["utilisateur_id"] == u["id"] and u["role"] == "enseignant"
+
+
+def _rapport(analyse_id: int, u: dict) -> dict:
+    a, modifiable = _acces(analyse_id, u)
+    return rapport.construire(a, db.statuts_alertes(analyse_id), modifiable)
+
+
 @router.post("/analyser", dependencies=[Depends(exiger_entete)])
 def analyser(fichier: UploadFile = File(...),
              u: dict = Depends(exiger_role("administrateur", "enseignant"))):
@@ -180,10 +213,10 @@ def analyser(fichier: UploadFile = File(...),
         logging.exception("Detection de phrases proches impossible")
         reformulations = None
     resultat = {**comparer(texte, sources), "reformulations": reformulations, "nb_sources": len(sources)}
-    resultat["id"] = db.enregistrer_analyse(u["id"], nom, resultat)
-    resultat["nom_fichier"] = nom
+    resultat["alertes_sources"] = _sources_des_alertes(resultat, sources)
+    analyse_id = db.enregistrer_analyse(u["id"], nom, resultat)
     db.journaliser(u["id"], "analyse", f"{nom} : {resultat['pourcentage_total']} %")
-    return resultat
+    return _rapport(analyse_id, u)
 
 
 @router.get("/analyses")
@@ -194,8 +227,44 @@ def historique(u: dict = Depends(utilisateur_courant)):
 
 @router.get("/analyses/{analyse_id}")
 def lire_analyse(analyse_id: int, u: dict = Depends(utilisateur_courant)):
-    a = db.lire_analyse(analyse_id)
-    tout = u["role"] in ("administrateur", "responsable")
-    if not a or (not tout and a["utilisateur_id"] != u["id"]):
-        raise HTTPException(404, "Analyse introuvable")
-    return {**a["resultat"], "id": a["id"], "nom_fichier": a["nom_fichier"]}
+    return _rapport(analyse_id, u)
+
+
+@router.post("/analyses/{analyse_id}/alertes/{numero}", dependencies=[Depends(exiger_entete)])
+def valider_alerte(analyse_id: int, numero: int, statut: str = Form(...), annotation: str = Form(""),
+                   u: dict = Depends(utilisateur_courant)):
+    r = _rapport(analyse_id, u)
+    if not r["modifiable"]:
+        raise HTTPException(403, "Droits insuffisants")
+    if statut not in db.STATUTS or not any(a["numero"] == numero for a in r["alertes"]):
+        raise HTTPException(422, "Alerte ou statut invalide")
+    if len(annotation) > 500:
+        raise HTTPException(422, "Annotation trop longue (500 caracteres maximum)")
+    db.poser_statut(analyse_id, numero, statut, annotation.strip(), u["id"])
+    db.journaliser(u["id"], "validation_alerte", f"analyse {analyse_id}, alerte {numero} : {statut}")
+    return _rapport(analyse_id, u)
+
+
+@router.get("/analyses/{analyse_id}/alertes/{numero}/source/{doc_id}")
+def voir_source(analyse_id: int, numero: int, doc_id: int, u: dict = Depends(utilisateur_courant)):
+    """Texte du document de reference avec le passage copie surligne.
+    Reserve aux sources effectivement citees par cette alerte."""
+    r = _rapport(analyse_id, u)
+    alerte = next((a for a in r["alertes"] if a["numero"] == numero), None)
+    if not alerte or not any(s["id"] == doc_id for s in alerte["sources"]):
+        raise HTTPException(404, "Source introuvable")
+    doc = db.lire_reference(doc_id)
+    if not doc:
+        raise HTTPException(404, "Source introuvable")
+    vue = comparer(doc["texte"], {"passage": alerte["texte"]})
+    return {"nom": doc["nom"], "segments": vue["segments"]}
+
+
+@router.get("/analyses/{analyse_id}/pdf")
+def exporter(analyse_id: int, u: dict = Depends(utilisateur_courant)):
+    r = _rapport(analyse_id, u)
+    auteur = next((x["auteur"] for x in db.lister_analyses() if x["id"] == analyse_id), "")
+    nom = re.sub(r"[^\w\-]", "_", Path(r["nom_fichier"]).stem)[:60] or "rapport"
+    db.journaliser(u["id"], "export_pdf", f"analyse {analyse_id}")
+    return Response(rapport.exporter_pdf(r, auteur), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="rapport_{nom}.pdf"'})

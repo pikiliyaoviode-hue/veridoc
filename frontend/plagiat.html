@@ -27,6 +27,16 @@ ul{margin:10px 0 0 18px;font-size:13px}
 #score{font-size:38px;font-weight:800;color:#1E3A8A}
 #texte{margin-top:14px;line-height:1.7;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 mark{background:#FDE68A}
+mark.fp{background:#E2E8F0}
+sup{color:#1E3A8A;font-weight:700}
+a.bouton{display:inline-block;background:#2563EB;color:#fff;border-radius:9px;padding:9px 14px;font-weight:700;font-size:13px;text-decoration:none;margin-top:8px}
+.alerte{border:1px solid #E2E8F0;border-radius:10px;padding:12px;margin-top:10px;font-size:13px}
+.alerte blockquote{margin:6px 0;color:#475569;overflow-wrap:anywhere}
+.alerte .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.alerte textarea{width:100%;padding:8px;border:1.5px solid #E2E8F0;border-radius:9px;font:inherit;margin-top:8px}
+.pastille{font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;background:#FEF3C7}
+.pastille.faux_positif{background:#E2E8F0}.pastille.confirme{background:#FECACA}
+#vue-source{border:2px solid #2563EB;border-radius:10px;padding:12px;margin-top:12px;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:#64748B}
 [hidden]{display:none!important}
 </style>
@@ -92,8 +102,14 @@ small{color:#64748B}
     <section id="resultat" hidden>
       <small id="nom-analyse"></small>
       <div id="score"></div>
-      <small id="resume"></small>
+      <small id="resume"></small><br>
+      <a class="bouton" id="lien-pdf" href="#">Exporter en PDF</a>
+      <h2 style="margin-top:18px">Sources</h2>
       <ul id="sources"></ul>
+      <h2 style="margin-top:18px">Alertes</h2>
+      <div id="alertes"></div>
+      <div id="vue-source" hidden></div>
+      <h2 style="margin-top:18px">Texte analyse</h2>
       <div id="texte"></div>
       <h2 style="margin-top:18px">Phrases tres proches (a verifier)</h2>
       <ul id="reformulations"></ul>
@@ -158,13 +174,28 @@ function vue(nom) {
   if (nom === 'utilisateurs') chargerUtilisateurs();
 }
 
+const STATUTS = {a_verifier: 'A verifier', faux_positif: 'Faux positif', confirme: 'Confirme'};
+const COULEURS = {vert: '#059669', orange: '#D97706', rouge: '#DC2626'};
+
 function afficher(r) {
   $('nom-analyse').textContent = r.nom_fichier;
-  $('score').textContent = r.pourcentage_total + ' %';
-  $('resume').textContent = 'du texte retrouve dans ' + r.nb_sources + ' source(s). '
-    + 'Une similarite n\'est pas une preuve : verifiez les citations.';
+  $('score').textContent = r.taux + ' %';
+  $('score').style.color = COULEURS[r.niveau];
+  $('resume').textContent = 'apres validation des alertes (taux initial : ' + r.taux_initial + ' %), '
+    + 'compare a ' + r.nb_sources + ' document(s). Une similarite n\'est pas une preuve : verifiez les citations.';
+  $('lien-pdf').href = '/api/plagiat/analyses/' + r.id + '/pdf';
   $('sources').replaceChildren(...r.sources.map(s => el('li', s.source + ' : ' + s.pourcentage + ' %')));
-  $('texte').replaceChildren(...r.segments.map(s => el(s.copie ? 'mark' : 'span', s.texte)));
+  $('vue-source').hidden = true;
+
+  $('alertes').replaceChildren(...(r.alertes.length ? r.alertes.map(a => carte(r, a)) : [el('small', 'Aucun passage copie')]));
+
+  const morceaux = [];
+  for (const s of r.segments) {
+    if (!s.alerte) { morceaux.push(el('span', s.texte)); continue; }
+    morceaux.push(el('mark', s.texte, s.statut === 'faux_positif' ? 'fp' : ''), el('sup', s.alerte));
+  }
+  $('texte').replaceChildren(...morceaux);
+
   const ref = r.reformulations;
   const lignes = ref === null ? ['Analyse indisponible : voir le terminal du serveur']
     : ref.length === 0 ? ['Aucune phrase proche detectee']
@@ -172,7 +203,46 @@ function afficher(r) {
         + ', similarite ' + x.similarite + ')');
   $('reformulations').replaceChildren(...lignes.map(t => el('li', t)));
   $('resultat').hidden = false;
-  $('resultat').scrollIntoView();
+}
+
+function carte(r, a) {
+  const c = el('div', undefined, 'alerte');
+  const titre = el('div');
+  titre.append(el('strong', 'Alerte ' + a.numero + ' '), el('span', STATUTS[a.statut], 'pastille ' + a.statut));
+  c.append(titre, el('blockquote', '« ' + (a.texte.length > 300 ? a.texte.slice(0, 300) + '…' : a.texte) + ' »'));
+
+  const actions = el('div', undefined, 'actions');
+  if (!a.sources.length) actions.append(el('small', 'Source non enregistree pour cette analyse'));
+  for (const s of a.sources) {
+    const b = el('button', 'Voir la source : ' + s.nom + ' (' + s.pourcentage + ' %)', 'petit');
+    b.onclick = () => executer(b, async () => {
+      const v = await appel('/api/plagiat/analyses/' + r.id + '/alertes/' + a.numero + '/source/' + s.id);
+      $('vue-source').replaceChildren(el('strong', v.nom),
+        el('div', undefined), ...v.segments.map(x => el(x.copie ? 'mark' : 'span', x.texte)));
+      $('vue-source').hidden = false;
+      $('vue-source').scrollIntoView();
+    });
+    actions.append(b);
+  }
+  c.append(actions);
+
+  if (r.modifiable) {
+    const choix = el('select');
+    choix.setAttribute('aria-label', 'Statut de l\'alerte ' + a.numero);
+    for (const [v, l] of Object.entries(STATUTS)) {
+      const o = el('option', l); o.value = v; o.selected = v === a.statut; choix.append(o);
+    }
+    const note = el('textarea'); note.maxLength = 500; note.rows = 2; note.value = a.annotation;
+    note.placeholder = 'Annotation (citation correcte, terme technique courant...)';
+    note.setAttribute('aria-label', 'Annotation de l\'alerte ' + a.numero);
+    const b = el('button', 'Enregistrer', 'petit');
+    b.onclick = () => executer(b, async () => afficher(await appel(
+      '/api/plagiat/analyses/' + r.id + '/alertes/' + a.numero, {corps: {statut: choix.value, annotation: note.value}})));
+    c.append(choix, note, b);
+  } else if (a.annotation) {
+    c.append(el('small', 'Annotation (' + a.par + ') : ' + a.annotation));
+  }
+  return c;
 }
 
 function date(iso) { return new Date(iso).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}); }
@@ -184,7 +254,7 @@ async function chargerAnalyses() {
     const ligne = el('div', undefined, 'ligne');
     ligne.append(el('span', a.nom_fichier + ' · ' + a.taux + ' % · ' + a.auteur + ' · ' + date(a.cree_le)));
     const b = el('button', 'Ouvrir', 'petit');
-    b.onclick = () => executer(b, async () => afficher(await appel('/api/plagiat/analyses/' + a.id)));
+    b.onclick = () => executer(b, async () => { afficher(await appel('/api/plagiat/analyses/' + a.id)); $('resultat').scrollIntoView(); });
     ligne.append(b);
     return ligne;
   }));
@@ -254,6 +324,7 @@ $('b-doc').onclick = () => executer($('b-doc'), async () => {
   const f = $('f-doc').files[0];
   if (!f) throw new Error('Choisissez un document');
   afficher(await appel('/api/plagiat/analyser', {corps: {fichier: f}}));
+  $('resultat').scrollIntoView();
 });
 
 $('b-utilisateur').onclick = () => executer($('b-utilisateur'), async () => {

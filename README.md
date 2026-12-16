@@ -47,6 +47,10 @@ En HTTPS, definir `VERIDOC_HTTPS=1`.
 - Formats : PDF, DOCX, TXT
 - **Copie exacte** : suites d'au moins 5 mots identiques (casse, accents
   et ponctuation ignores), surlignees avec leur pourcentage
+- **Rapport** : taux colore (vert moins de 15 %, orange 15 a 30 %, rouge
+  au-dela), une alerte par passage copie avec sa source (bouton
+  « Voir la source »), statut **A verifier / Faux positif / Confirme**
+  avec annotation, taux recalcule apres validation, export **PDF**
 - **Phrases tres proches** : embeddings multilingues calcules en local,
   seuil 0,80
 - Corpus et analyses enregistres dans `backend/plagiat.db` (non publie) ; historique consultable
@@ -105,15 +109,16 @@ $env:FASTEMBED_CACHE_PATH="$HOME\veridoc-modeles"
    > eux pour échanger des informations. Le pare-feu filtre le trafic
    > entrant et sortant du réseau.
 
-2. Creer `travail.txt` et l'analyser :
+2. Se connecter en enseignant, creer `travail.txt` et l'analyser :
 
    > Un réseau informatique est un ensemble d'équipements reliés entre
    > eux pour échanger des informations. Le pare-feu filtre le trafic qui
    > entre et qui sort du réseau. Cette dernière phrase est entièrement
    > personnelle et ne vient d'aucune source.
 
-3. Montrer : la premiere phrase surlignee, la deuxieme signalee comme
-   tres proche, la troisieme non signalee.
+3. Montrer le rapport : la premiere phrase surlignee avec sa source.
+4. Marquer l'alerte **Faux positif** avec une annotation : le taux baisse.
+5. Cliquer sur **Exporter en PDF**.
 
 ## Structure du projet
 
@@ -147,7 +152,7 @@ veridoc/
   peut passer) ; la signature est la protection principale.
 - Le gabarit de reference correspond a une seule institution.
 - Registre local (SQLite) et une seule cle administrateur.
-- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes, pas encore d'ODT, d'export PDF ni de validation des alertes. Seul le texte des documents est conserve, non chiffre.
+- Plagiat : pas de recherche sur Internet, pas de lecture des PDF scannes, pas encore d'ODT. Seul le texte des documents est conserve, non chiffre.
 - La reformulation profonde n'est pas detectee de facon fiable : aux
   essais, une phrase de sens contraire obtenait un score superieur a de
   vraies reformulations.
