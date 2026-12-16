@@ -51,6 +51,9 @@ En HTTPS, definir `VERIDOC_HTTPS=1`.
   au-dela), une alerte par passage copie avec sa source (bouton
   « Voir la source »), statut **A verifier / Faux positif / Confirme**
   avec annotation, taux recalcule apres validation, export **PDF**
+- **Tableau de bord** : nombre d'analyses, taux moyen, repartition
+  vert/orange/rouge, analyses par jour, alertes a verifier et documents
+  a risque (administrateur et responsable : tout ; enseignant : ses analyses)
 - **Phrases tres proches** : embeddings multilingues calcules en local,
   seuil 0,80
 - Corpus et analyses enregistres dans `backend/plagiat.db` (non publie) ; historique consultable
@@ -136,7 +139,9 @@ veridoc/
 │   └── plagiat/
 │       ├── extraction.py            # Lecture PDF, DOCX, TXT
 │       ├── similarite.py            # Copie exacte
+│       ├── rapport.py               # Rapport, taux ajuste, export PDF
 │       ├── reformulation.py         # Phrases tres proches
+│       ├── db.py, securite.py       # Base SQLite, comptes, sessions
 │       └── api.py                   # Routes web
 ├── frontend/
 │   ├── index.html                   # Authenticite

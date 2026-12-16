@@ -250,3 +250,34 @@ def poser_statut(analyse_id, numero, statut, annotation, utilisateur_id):
             ON CONFLICT(analyse_id, numero) DO UPDATE SET statut=excluded.statut,
               annotation=excluded.annotation, utilisateur_id=excluded.utilisateur_id, date=excluded.date
         """, (analyse_id, numero, statut, annotation, utilisateur_id, maintenant().isoformat()))
+
+
+# ---------- statistiques ----------
+def analyses_detaillees(utilisateur_id=None, limite=500):
+    """Dernieres analyses avec leur resultat complet (pour le tableau de bord)."""
+    with conn() as c:
+        sql = ("SELECT a.id, a.nom_fichier, a.cree_le, a.resultat, u.nom AS auteur FROM analyses a "
+               "JOIN utilisateurs u ON u.id = a.utilisateur_id")
+        args = ()
+        if utilisateur_id is not None:
+            sql += " WHERE a.utilisateur_id = ?"
+            args = (utilisateur_id,)
+        lignes = []
+        for r in c.execute(sql + " ORDER BY a.id DESC LIMIT ?", args + (limite,)):
+            d = dict(r)
+            d["resultat"] = json.loads(d["resultat"])
+            lignes.append(d)
+        return lignes
+
+
+def statuts_pour(ids: list) -> dict:
+    """{analyse_id: {numero: {'statut': ...}}}"""
+    if not ids:
+        return {}
+    with conn() as c:
+        marques = ",".join("?" * len(ids))
+        resultat: dict = {}
+        for r in c.execute(f"SELECT analyse_id, numero, statut, annotation FROM alertes "
+                           f"WHERE analyse_id IN ({marques})", ids):
+            resultat.setdefault(r["analyse_id"], {})[r["numero"]] = dict(r)
+        return resultat

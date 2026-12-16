@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
@@ -268,3 +269,46 @@ def exporter(analyse_id: int, u: dict = Depends(utilisateur_courant)):
     db.journaliser(u["id"], "export_pdf", f"analyse {analyse_id}")
     return Response(rapport.exporter_pdf(r, auteur), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="rapport_{nom}.pdf"'})
+
+
+# ---------- tableau de bord ----------
+JOURS_AFFICHES = 14
+
+
+@router.get("/statistiques")
+def statistiques(u: dict = Depends(utilisateur_courant)):
+    """Administrateur et responsable : toutes les analyses. Enseignant : les siennes."""
+    global_ = u["role"] in ("administrateur", "responsable")
+    lignes = db.analyses_detaillees(None if global_ else u["id"])
+    statuts = db.statuts_pour([l["id"] for l in lignes])
+
+    rapports = [rapport.construire(l, statuts.get(l["id"], {}), False) for l in lignes]
+    repartition = {"vert": 0, "orange": 0, "rouge": 0}
+    alertes = {"a_verifier": 0, "faux_positif": 0, "confirme": 0}
+    risques = []
+    par_jour: dict = {}
+    for l, r in zip(lignes, rapports):
+        repartition[r["niveau"]] += 1
+        par_jour[l["cree_le"][:10]] = par_jour.get(l["cree_le"][:10], 0) + 1
+        a_verifier = 0
+        for a in r["alertes"]:
+            alertes[a["statut"]] += 1
+            a_verifier += a["statut"] == "a_verifier"
+        if r["niveau"] == "rouge":
+            risques.append({"id": l["id"], "nom_fichier": l["nom_fichier"], "auteur": l["auteur"],
+                            "taux": r["taux"], "cree_le": l["cree_le"], "a_verifier": a_verifier})
+    risques.sort(key=lambda x: x["taux"], reverse=True)
+
+    aujourdhui = db.maintenant().date()
+    jours = [{"jour": str(j), "nb": par_jour.get(str(j), 0)}
+             for j in (aujourdhui - timedelta(days=k) for k in range(JOURS_AFFICHES - 1, -1, -1))]
+    return {
+        "perimetre": "toutes les analyses" if global_ else "vos analyses",
+        "nb_analyses": len(lignes),
+        "taux_moyen": round(sum(r["taux"] for r in rapports) / len(rapports), 1) if rapports else 0.0,
+        "nb_documents_reference": len(db.lister_references()),
+        "nb_comptes": len(db.lister_utilisateurs()) if u["role"] == "administrateur" else None,
+        "repartition": repartition, "alertes": alertes, "jours": jours,
+        "documents_a_risque": risques[:10],
+        "seuils": {"orange": rapport.SEUIL_ORANGE, "rouge": rapport.SEUIL_ROUGE},
+    }
